@@ -1,7 +1,8 @@
-(() => {
+(async () => {
   "use strict";
-  const mode = document.body.dataset.gateMode,
-    reviewMode = mode === "reviewer";
+  const mode = document.body.dataset.gateMode;
+  let reviewMode = mode === "reviewer",
+    gateCompany = 0;
   const $ = (id) => document.getElementById(id),
     esc = (v) =>
       String(v ?? "").replace(
@@ -49,12 +50,7 @@
     createId = crypto.randomUUID();
   const keys = new Map(),
     objectUrls = new Set();
-  const co = () =>
-    Number(
-      typeof getCompanyId === "function"
-        ? getCompanyId()
-        : localStorage.getItem("companyId"),
-    );
+  const co = () => gateCompany;
   const api = "/gate/admissions";
   const stamp = (v) =>
     v ? new Date(v).toLocaleString("ar-EG", { timeZone: "Africa/Cairo" }) : "—";
@@ -118,48 +114,89 @@
             busy || (offline && button.hasAttribute("data-save"))),
       );
   }
+  if (!getToken() && !(await refreshBrowserSession())) {
+    location.replace("../admin/login.html");
+    return;
+  }
+  document.body.classList.add("gate-app");
+  document.body.innerHTML =
+    '<main class="gate-online"><p class="go-notice" role="status">جارٍ فتح مركز البوابة…</p></main>';
+  const allowedResponse = await apiGet("/company-access/me");
+  const companies = allowedResponse.data || allowedResponse.companies || [];
+  const link = new URL(location.href);
+  const preferredCompany = Number(
+    link.searchParams.get("companyId") || getCompanyId(),
+  );
+  const allowedCompany =
+    companies.find(
+      (company) => Number(company.companyId) === preferredCompany,
+    ) ||
+    (!link.searchParams.has("companyId") && companies[0]);
+  if (!allowedCompany)
+    throw Error("لا توجد شركة مسموحة لهذا الحساب أو رابط الطلب غير متاح لك.");
+  gateCompany = Number(allowedCompany.companyId);
+  setCompanyId(gateCompany);
+  const capabilities = await get("/capabilities");
+  const linkedRequest = link.searchParams.has("request")
+    ? await get("/" + link.searchParams.get("request"))
+    : null;
+  reviewMode =
+    capabilities.canApprove &&
+    (mode === "reviewer" ||
+      !capabilities.canRegister ||
+      (linkedRequest && linkedRequest.requestedBy !== capabilities.userId));
+  if (!capabilities.canRegister && !capabilities.canApprove)
+    throw Error("الحساب لا يملك صلاحية البوابة.");
+  document.title = reviewMode ? "متابعة طلبات البوابة" : "بوابة الشركة";
   const content = `<div class="gate-online">
-    <section class="go-top"><div><h2>${reviewMode ? "متابعة واعتماد البوابة" : "تسجيل حركة البوابة"}</h2><p>${reviewMode ? "راجع المورد والموقع والمستند المحدد قبل اتخاذ القرار." : "أرسل الطلب للمتابعة، ثم سجّل الوصول بعد الموافقة."}</p><span class="go-updates" id="goUpdated">تحميل الطلبات…</span></div><div class="go-tools"><button type="button" id="goRefresh">تحديث</button><button type="button" id="goInstall">تثبيت التطبيق</button><a class="go-link" href="./index.html">مركز البوابة</a></div></section>
+    <section class="go-top"><div><h2>${reviewMode ? "متابعة واعتماد البوابة" : "بوابة الشركة"}</h2><p>${reviewMode ? "راجع المورد والموقع والمستند المحدد قبل اتخاذ القرار." : "اكتب المورد والمنتج؛ المتابعة ترد بأمر الشراء، ثم استكمل بيانات الشحنة والصور."}</p><span class="go-updates" id="goUpdated">تحميل الطلبات…</span></div><div class="go-tools"><button type="button" id="goRefresh">تحديث</button><button type="button" id="goInstall">تثبيت التطبيق</button><a class="go-link" href="./index.html">مركز البوابة</a></div></section>
     <div id="goOffline" class="go-notice go-offline" role="status" hidden>الاتصال غير متاح. تسجيل الحركة يحتاج اتصالًا بالخادم.</div><div id="goMessage" class="go-notice" role="status" aria-live="polite" hidden></div>
     ${
       reviewMode
         ? ""
-        : `<details class="go-card" id="goNew" open><summary>طلب حركة جديد</summary><form id="goCreate"><div class="go-fields"><label>نوع الحركة<select id="goKind">${Object.entries(
+        : `<details class="go-card" id="goNew" open><summary>طلب رقم أمر شراء / حركة جديدة</summary><form id="goCreate"><div class="go-fields"><label>نوع الحركة<select id="goKind">${Object.entries(
             kinds,
           )
             .map(([id, name]) => `<option value="${id}">${name}</option>`)
             .join(
               "",
-            )}</select></label><label>موقع البوابة<select id="goSite" required><option value="">اختر الموقع</option></select></label><label>ابحث عن المورد أو الجهة<input id="goPartySearch" placeholder="اسم المورد"><button type="button" id="goSearchParty">بحث عن جهة مسجلة</button></label><label>المورد أو الجهة المسجلة<select id="goParty"><option value="">جهة غير مسجلة</option></select></label><label class="go-wide">اسم المورد أو الجهة<input id="goPartyName" required maxlength="250"></label><label class="go-match" id="goSamplePoField" hidden><input type="checkbox" id="goSamplePo">العينة مرتبطة بأمر شراء</label><div class="go-wide go-fields" id="goRoute" hidden><label>مصدر الشحنة<input id="goOrigin" maxlength="250"></label><label>وجهة الشحنة<input id="goDestination" maxlength="250"></label><p class="go-wide">الناقل: إدريس نقل. تبقى جهة البضاعة الأصلية مسجلة بصورة مستقلة.</p></div><label class="go-wide">بيان الطلب<textarea id="goDescription" maxlength="1000" rows="2"></textarea></label></div><button class="primary" data-save type="submit">إرسال للمتابعة</button></form></details>`
+            )}</select></label><label>موقع البوابة<select id="goSite" required><option value="">اختر الموقع</option></select></label><label class="go-wide">اسم المورد أو جهة الشحنة<input id="goPartyName" required maxlength="250" placeholder="اكتب الاسم كما أبلغك المورد" autocomplete="off"></label><label class="go-wide">المنتج القادم<input id="goProductName" required maxlength="500" placeholder="اسم المنتج أو بيان المنتجات القادمة" autocomplete="off"></label><label class="go-match" id="goSamplePoField" hidden><input type="checkbox" id="goSamplePo">العينة مرتبطة بأمر شراء</label><div class="go-wide go-fields" id="goRoute" hidden><label>مصدر الشحنة<input id="goOrigin" maxlength="250"></label><label>وجهة الشحنة<input id="goDestination" maxlength="250"></label><p class="go-wide">الناقل: إدريس نقل. تبقى جهة البضاعة الأصلية مسجلة بصورة مستقلة.</p></div><label class="go-wide">ملاحظات البوابة<textarea id="goDescription" maxlength="1000" rows="2"></textarea></label></div><button class="primary" data-save type="submit">إرسال للمتابعة</button></form></details>`
     }
-    <div class="go-layout"><section class="go-card"><h3>${reviewMode ? "طلبات المتابعة" : "طلباتي"}</h3><label>عرض الحالة<select id="goStatus"><option value="">جميع الحالات</option>${Object.entries(
+    <div class="go-layout"><section class="go-card go-request-list"><h3>${reviewMode ? "طلبات المتابعة" : "طلباتي فقط"}</h3><label>عرض الحالة<select id="goStatus"><option value="">جميع الحالات</option>${Object.entries(
       statuses,
     )
       .map(([id, name]) => `<option value="${id}">${name}</option>`)
       .join(
         "",
       )}</select></label><div class="go-list" id="goRequests"></div></section><section class="go-card" id="goDetail"><p class="go-empty">اختر طلبًا لعرض حالته.</p></section></div>
-    ${reviewMode ? "" : `<section class="go-card"><h3>خروج سيارة بعد انتهاء الزيارة</h3><p class="go-meta">يُسجَّل الخروج على حركة الدخول الأصلية وبتوقيت الخادم.</p><div id="goInside" class="go-inside"></div></section>`}
+    ${reviewMode ? "" : `<details class="go-card" id="goInsidePanel"><summary>خروج سيارة بعد انتهاء الزيارة</summary><p class="go-meta">يُسجَّل الخروج على حركة الدخول الأصلية وبتوقيت الخادم.</p><div id="goInside" class="go-inside"></div></details>`}
   </div>`;
-  renderLayout(
-    reviewMode ? "متابعة واعتماد البوابة" : "بوابة الشركة",
-    reviewMode ? "قرار مستقل لكل شحنة" : "التسجيل أونلاين بعد موافقة المتابعة",
-    reviewMode ? "gate-approvals" : "gate-operations",
-    content,
-  );
+  document.body.innerHTML = `<main id="gateApp" data-role="${reviewMode ? "reviewer" : "operator"}">${content}</main>`;
+  document
+    .querySelector(".go-tools")
+    .insertAdjacentHTML(
+      "beforeend",
+      '<button type="button" id="goBack" hidden>رجوع لطلباتي</button>',
+    );
+  $("goBack").onclick = () => {
+    selected = null;
+    renderedId = null;
+    document.querySelector(".gate-online").classList.remove("go-focused");
+    $("goBack").hidden = true;
+    $("goDetail").innerHTML =
+      '<p class="go-empty">اكتب طلبًا جديدًا أو افتح أحد طلباتك.</p>';
+    const url = new URL(location.href);
+    url.searchParams.delete("request");
+    history.replaceState(null, "", url);
+    $("goNew").open = true;
+    renderRequests();
+  };
   let visitId = crypto.randomUUID();
   if (!reviewMode)
     $("goNew").insertAdjacentHTML(
       "afterend",
       `<details class="go-card" id="goVisitPanel"><summary>تسجيل زيارة أو صيانة بدون شحنة</summary><form id="goVisit"><div class="go-fields"><label>نوع الزيارة<select id="goVisitKind"><option value="VISIT">زيارة</option><option value="MAINTENANCE">صيانة</option></select></label><label>موقع البوابة<select id="goVisitSite" required></select></label><label>اسم الزائر أو الفني<input id="goPerson" required maxlength="250"></label><label>الجهة أو شركة الصيانة<input id="goOrganization" maxlength="250"></label><label>المستضيف أو المسؤول<input id="goHost" required maxlength="250"></label><label>رقم السيارة إن وجدت<input id="goVisitPlate" maxlength="80"></label><label class="go-wide">سبب الزيارة أو أعمال الصيانة<textarea id="goReason" required maxlength="1000"></textarea></label></div><p>هذا المسار للزيارات والصيانة فقط. التوريدات والعينات والشحنات تمر بطلب واعتماد مستقل.</p><button type="submit" class="primary" data-save>تسجيل دخول الزائر</button></form></details>`,
     );
-  // These pages have their own filters; keep the existing company selector only.
-  const toolbar = $("reportToolbar");
-  if (toolbar) {
-    toolbar.querySelector(".date-context-field")?.setAttribute("hidden", "");
-    toolbar.querySelector("#branchScopeField")?.setAttribute("hidden", "");
-    toolbar.querySelector("#loadBtn")?.setAttribute("hidden", "");
-  }
   function renderRequests() {
     $("goRequests").innerHTML =
       rows
@@ -225,12 +262,20 @@
       if ($(id)) $(id).value = value[key] || "";
   }
   function documentHtml(doc) {
-    return `<div class="go-summary"><p>المورد / الجهة: <strong>${esc(doc.partyName)}</strong></p><p>الموقع: ${esc(doc.siteName)}</p><p>أمر الشراء: <strong>${esc(doc.poReference || "—")}</strong></p><p>الإذن المحدد: <strong>${esc(doc.pickingReference || "انتظار تحديد إذن الاستلام")}</strong></p>${doc.source ? `<p>من: ${esc(doc.source)}</p><p>إلى: ${esc(doc.destination)}</p>` : ""}</div>`;
+    return `<div class="go-summary"><p>المورد / الجهة في Odoo: <strong>${esc(doc.partyName)}</strong></p><p>الموقع: ${esc(doc.siteName)}</p><p>أمر الشراء: <strong>${esc(doc.poReference || "—")}</strong></p><p>الإذن المحدد: <strong>${esc(doc.pickingReference || "انتظار تحديد إذن الاستلام")}</strong></p>${doc.source ? `<p>من: ${esc(doc.source)}</p><p>إلى: ${esc(doc.destination)}</p>` : ""}</div>`;
   }
   function lineHtml(lines, editable) {
     return `<div class="go-rows">${lines.map((line) => `<div class="go-line" ${editable ? `data-line="${line.lineId}"` : ""}><div><strong>${esc(line.name)}</strong><p>المرجعي: ${esc(line.quantity)} ${esc(line.unit)}</p></div>${editable ? `<div><label class="go-match"><input type="checkbox" data-match checked>الكمية مطابقة</label><label class="go-actual" hidden>الكمية الفعلية<input type="number" min="0" max="1000000000000" step="0.000001" data-quantity value="${esc(line.quantity)}"></label></div>` : ""}</div>`).join("")}</div>`;
   }
   function renderDetail(row) {
+    if (!reviewMode) {
+      document.querySelector(".gate-online").classList.add("go-focused");
+      $("goBack").hidden = false;
+    }
+    const requestUrl = new URL(location.href);
+    requestUrl.searchParams.set("request", row.id);
+    requestUrl.searchParams.set("companyId", String(co()));
+    history.replaceState(null, "", requestUrl);
     const savedDraft = renderedId === row.id ? draft() : null;
     renderedId = row.id;
     detailSignature = JSON.stringify([
@@ -245,9 +290,13 @@
     objectUrls.forEach((url) => URL.revokeObjectURL(url));
     objectUrls.clear();
     let html = `<h3>${esc(kindLabel(row.kind))} — ${esc(row.request.partyName)}</h3>${badge(row)}<p class="go-meta">${esc(row.request.siteName)} · طلب ${esc(row.requestedName)} · ${esc(stamp(row.requestedAt))}</p>${row.request.carrier ? `<p>الناقل: <strong>${esc(row.request.carrier)}</strong> — جهة البضاعة: ${esc(row.request.partyName)}<br>المسار: ${esc(row.request.origin)} ← ${esc(row.request.destination)}</p>` : ""}${row.request.description ? `<p>${esc(row.request.description)}</p>` : ""}`;
+    if (row.request.productName)
+      html += `<p class="go-notice"><strong>المنتج القادم كما أبلغت البوابة:</strong> ${esc(row.request.productName)}</p>`;
+    html +=
+      '<button type="button" id="goShare">نسخ رابط الطلب المشترك</button>';
     if (row.status === "PENDING")
       html += reviewMode
-        ? `<form id="goReview"><div class="go-fields">${row.kind === "SUPPLIER" || (row.kind === "SAMPLE" && row.request.sampleWithPo) ? '<label>رقم PO المحدد<input id="goPo" placeholder="P00001" autocomplete="off"></label>' : ""}<label>رقم الإذن في Odoo<input id="goPickingRef" placeholder="WH/IN/00001 أو WH/OUT/00001" autocomplete="off"></label><label>اختيار إذن استلام من PO<select id="goPicking"><option value="">لم يحدد بعد</option></select></label></div><button type="button" id="goPreview" data-save>عرض المستند والتحقق</button><div id="goDocumentPreview"></div><label>سبب الرفض أو ملاحظة القرار<textarea id="goDecisionReason" maxlength="1000" rows="2"></textarea></label><div class="go-actions"><button type="submit" class="primary" data-save>اعتماد الطلب</button><button type="button" class="danger" id="goReject" data-save>رفض مع السبب</button></div></form>`
+        ? `<form id="goReview"><div class="go-fields">${row.kind === "SUPPLIER" || (row.kind === "SAMPLE" && row.request.sampleWithPo) ? '<label>رقم أمر شراء Odoo للرد على البوابة<input id="goPo" placeholder="P00001" autocomplete="off"></label>' : ""}<label>رقم الإذن في Odoo<input id="goPickingRef" placeholder="WH/IN/00001 أو WH/OUT/00001" autocomplete="off"></label><label>اختيار إذن استلام من PO<select id="goPicking"><option value="">لم يحدد بعد</option></select></label></div><button type="button" id="goPreview" data-save>عرض المستند والتحقق</button><div id="goDocumentPreview"></div><label>سبب الرفض أو ملاحظة القرار<textarea id="goDecisionReason" maxlength="1000" rows="2"></textarea></label><div class="go-actions"><button type="submit" class="primary" data-save>اعتماد الطلب</button><button type="button" class="danger" id="goReject" data-save>رفض مع السبب</button></div></form>`
         : '<p class="go-notice">بانتظار قرار المتابعة. بيانات مستند الشحنة تظهر بعد الموافقة.</p>';
     if (row.status === "REJECTED")
       html += `<p class="go-notice error">سبب الرفض: ${esc(row.rejectionReason)}</p>`;
@@ -289,9 +338,12 @@
     )
       html +=
         '<form id="goBind"><label>رقم إذن الاستلام المعتمد للربط<input id="goBindId" placeholder="WH/IN/00001" required></label><button type="submit" data-save>تحديد إذن المستند والمرفقات</button></form>';
-    if (row.status !== "REJECTED" && !row.document?.nonGoodsVisit)
-      html += `<h3>صور وإيصالات الشحنة</h3><div class="go-actions"><button type="button" id="goCamera" data-save>تصوير بالكاميرا</button><button type="button" id="goChooseFile" data-save>إرفاق صورة أو PDF</button></div><input type="file" id="goCameraInput" accept="image/jpeg,image/png" capture="environment" hidden><input type="file" id="goFileInput" accept="image/jpeg,image/png,application/pdf" hidden><div id="goLocalPreview"></div><div class="go-files">${row.files.map((file) => `<div class="go-file"><div><strong>${esc(file.filename)}</strong><small>${esc(fileStatuses[file.status])}</small>${file.error ? `<small>${esc(file.error)}</small>` : ""}</div><button type="button" data-download="${esc(file.id)}">معاينة</button></div>`).join("") || '<p class="go-meta">لا توجد مرفقات محفوظة.</p>'}</div>`;
-    if (row.arrival && !row.document?.nonGoodsVisit)
+    if (
+      ["APPROVED", "ADMITTED", "EXITED", "DISPATCHED"].includes(row.status) &&
+      !row.document?.nonGoodsVisit
+    )
+      html += `<h3>${reviewMode ? "مرفقات موظف البوابة — معاينة وتحميل إلى Odoo" : "صور وإيصالات الشحنة"}</h3>${reviewMode ? '<p class="go-meta">هذه نفس المرفقات التي صورها موظف البوابة لهذا الطلب وحده. يمكنك تحميلها أو متابعة إرسالها إلى المستند المحدد.</p>' : '<div class="go-actions"><button type="button" id="goCamera" data-save>تصوير بالكاميرا</button><button type="button" id="goChooseFile" data-save>إرفاق صورة أو PDF</button></div><input type="file" id="goCameraInput" accept="image/jpeg,image/png" capture="environment" hidden><input type="file" id="goFileInput" accept="image/jpeg,image/png,application/pdf" hidden>'}<div id="goLocalPreview"></div><div class="go-files">${row.files.map((file) => `<div class="go-file"><div><strong>${esc(file.filename)}</strong><small>${esc(fileStatuses[file.status])}</small>${file.error ? `<small>${esc(file.error)}</small>` : ""}</div><button type="button" data-download="${esc(file.id)}">معاينة</button>${reviewMode ? `<button type="button" data-save-file="${esc(file.id)}">تحميل المرفق</button>` : ""}</div>`).join("") || '<p class="go-meta">لا توجد مرفقات محفوظة.</p>'}</div>`;
+    if (row.arrival && !row.document?.nonGoodsVisit && reviewMode)
       html += `<div class="go-notice">${row.outbox.some((event) => event.status !== "SENT") ? "الحركة محفوظة. بعض المراسلات أو المرفقات تنتظر الإرسال إلى Odoo." : "المراسلات المرتبطة أُرسلت، والمرفقات غير المرتبطة تنتظر تحديد مستندها."}</div><button type="button" id="goRetry" data-save>إعادة إرسال المرفقات والمراسلات</button>`;
     if (row.arrival)
       html += row.outbox
@@ -311,9 +363,29 @@
       poReference: $("goPo")?.value.trim() || "",
       pickingId: Number($("goPicking")?.value) || undefined,
       pickingReference: $("goPickingRef")?.value.trim() || undefined,
+      confirmPartyMatch: $("goConfirmParty")?.checked === true,
+      previewFingerprint: previewDocument?.fingerprint,
     };
   }
   function bindDetail(row) {
+    for (const field of [$("goPo"), $("goPickingRef")].filter(Boolean))
+      field.oninput = () => {
+        previewDocument = null;
+        $("goDocumentPreview")?.replaceChildren();
+      };
+    $("goShare").onclick = () =>
+      run(async () => {
+        const url = new URL("./operations.html", location.href);
+        url.searchParams.set("request", row.id);
+        url.searchParams.set("companyId", String(co()));
+        if (navigator.clipboard?.writeText) {
+          await navigator.clipboard.writeText(url.href);
+          message(
+            "تم نسخ رابط الطلب. كل حساب يفتحه بالصلاحيات الخاصة به.",
+            "success",
+          );
+        } else message(url.href);
+      });
     if ($("goHandoff"))
       $("goHandoff").onclick = () =>
         run(async () => {
@@ -365,6 +437,15 @@
             picker.value = chosen;
           $("goDocumentPreview").innerHTML =
             documentHtml(r.document) + lineHtml(r.document.lines, false);
+          if (
+            !row.request.partyId &&
+            (row.kind === "SUPPLIER" ||
+              (row.kind === "SAMPLE" && row.request.sampleWithPo))
+          )
+            $("goDocumentPreview").insertAdjacentHTML(
+              "beforeend",
+              '<label class="go-match go-notice"><input type="checkbox" id="goConfirmParty">راجعت اسم المورد والمنتج اللذين أرسلتهما البوابة وطابقتهما بأمر الشراء المعروض</label>',
+            );
           message(
             "تم التحقق من المستند. راجع الإذن المحدد قبل الاعتماد.",
             "success",
@@ -434,6 +515,21 @@
           (button.onclick = () =>
             run(() => download(row.id, button.dataset.download))),
       );
+    document.querySelectorAll("[data-save-file]").forEach((button) => {
+      button.onclick = () =>
+        run(async () => {
+          const file = row.files.find(
+            (file) => file.id === button.dataset.saveFile,
+          );
+          const blob = await fetchFile(row.id, file.id),
+            url = URL.createObjectURL(blob);
+          const anchor = document.createElement("a");
+          anchor.href = url;
+          anchor.download = file.filename;
+          anchor.click();
+          setTimeout(() => URL.revokeObjectURL(url), 30000);
+        });
+    });
   }
   async function decide(row, decision) {
     const payload = {
@@ -557,7 +653,11 @@
     rows = list;
     renderRequests();
     if (selected) {
-      const row = list.find((row) => row.id === selected);
+      const activeRequest = selected;
+      const row =
+        list.find((row) => row.id === activeRequest) ||
+        (await get("/" + activeRequest));
+      if (selected !== activeRequest || revision !== generation) return;
       if (row) {
         const signature = JSON.stringify([
           row.status,
@@ -638,24 +738,6 @@
       $("goSamplePoField").hidden = $("goKind").value !== "SAMPLE";
       $("goRoute").hidden = $("goKind").value !== "INTERNAL_TRANSFER";
     };
-    $("goSearchParty").onclick = () =>
-      run(async () => {
-        const parties = await get("/parties", {
-          search: $("goPartySearch").value,
-        });
-        $("goParty").innerHTML =
-          '<option value="">جهة غير مسجلة</option>' +
-          parties
-            .map(
-              (party) =>
-                `<option value="${party.id}">${esc(party.name)}</option>`,
-            )
-            .join("");
-      });
-    $("goParty").onchange = () => {
-      if ($("goParty").value)
-        $("goPartyName").value = $("goParty").selectedOptions[0].textContent;
-    };
     $("goCreate").onsubmit = (event) => {
       event.preventDefault();
       run(async () => {
@@ -663,7 +745,7 @@
           id: createId,
           siteId: Number($("goSite").value),
           kind: $("goKind").value,
-          partyId: Number($("goParty").value) || null,
+          productName: $("goProductName").value,
           partyName: $("goPartyName").value,
           sampleWithPo: $("goSamplePo").checked,
           origin: $("goOrigin").value,
@@ -721,8 +803,19 @@
           )
           .join("");
       $("goVisitSite").innerHTML = $("goSite").innerHTML;
+      const savedSite = localStorage.getItem("gate-site:" + co());
+      if (sites.some((site) => String(site.id) === savedSite))
+        $("goSite").value = savedSite;
+      else if (sites.length === 1) $("goSite").value = String(sites[0].id);
+      $("goVisitSite").value = $("goSite").value;
+      $("goSite").onchange = () => {
+        localStorage.setItem("gate-site:" + co(), $("goSite").value);
+        $("goVisitSite").value = $("goSite").value;
+      };
     }
     await refresh();
+    const requestedId = new URL(location.href).searchParams.get("request");
+    if (!selected && requestedId) await select(requestedId);
   }
   if ("serviceWorker" in navigator)
     navigator.serviceWorker
@@ -737,4 +830,12 @@
           "تعذر التحديث؛ اضغط تحديث بعد التأكد من الاتصال.";
       });
   }, 5000);
-})();
+})().catch((error) => {
+  const main = document.createElement("main");
+  main.className = "gate-online";
+  const notice = document.createElement("p");
+  notice.className = "go-notice error";
+  notice.textContent = error.message || "تعذر فتح مركز البوابة.";
+  main.append(notice);
+  document.body.replaceChildren(main);
+});

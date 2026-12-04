@@ -1,9 +1,9 @@
 "use strict";
-const CACHE = "mi-gate-shell-20261204-2";
+const CACHE = "mi-gate-shell-20261204-3";
 const ASSETS = [
   "./offline.html",
-  "./admissions.css?v=20261204-2",
-  "./admissions.js?v=20261204-2",
+  "./admissions.css?v=20261204-3",
+  "./admissions.js?v=20261204-3",
   "./gate-icon.svg",
   "./gate-icon-192.png",
   "./gate-icon-512.png",

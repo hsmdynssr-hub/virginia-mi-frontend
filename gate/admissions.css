@@ -1,3 +1,45 @@
+body.gate-app {
+  margin: 0;
+  background: #f5f7fb;
+  color: #243b4a;
+  min-height: 100dvh;
+  padding: env(safe-area-inset-top) max(12px, env(safe-area-inset-right))
+    env(safe-area-inset-bottom) max(12px, env(safe-area-inset-left));
+}
+.gate-app #gateApp {
+  max-width: 1160px;
+  margin: auto;
+}
+.gate-app .go-top {
+  padding: 14px;
+}
+.gate-app .go-tools {
+  order: -1;
+  width: 100%;
+  gap: 8px;
+}
+.gate-app .go-top h2 {
+  font-size: 19px;
+}
+.gate-app .go-top p {
+  font-size: 13px;
+}
+.gate-app .go-focused #goNew,
+.gate-app .go-focused #goVisitPanel,
+.gate-app .go-focused #goInsidePanel,
+.gate-app .go-focused .go-request-list {
+  display: none;
+}
+.gate-app .go-focused .go-layout {
+  grid-template-columns: minmax(0, 1fr);
+}
+.gate-app .go-focused #goDetail {
+  scroll-margin-top: 10px;
+}
+.gate-app .go-list {
+  max-height: 300px;
+  overflow: auto;
+}
 .gate-online {
   --go-ink: #243b4a;
   --go-muted: #52687a;
