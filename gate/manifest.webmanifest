@@ -1,0 +1,32 @@
+{
+  "id": "./operations.html",
+  "name": "بوابة الشركة — Odoo MI",
+  "short_name": "بوابة الشركة",
+  "lang": "ar",
+  "dir": "rtl",
+  "start_url": "./operations.html",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#f5f7fb",
+  "theme_color": "#176d66",
+  "icons": [
+    {
+      "src": "./gate-icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "./gate-icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "./gate-icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    }
+  ]
+}

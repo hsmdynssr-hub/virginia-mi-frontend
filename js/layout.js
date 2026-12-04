@@ -256,6 +256,7 @@ const REPORT_PAGE_MAP = {
 
   gate: "gate.access",
   "gate-operations": "gate.access",
+  "gate-approvals": "gate.admissions.approve",
   "gate-control": "gate.admin",
   "gate-transport":"gate.transport.approve",
   "gate-sample-receive": "sample.receive",
@@ -364,6 +365,7 @@ const EXPORT_ENABLED_PAGES = new Set([
 const PAGES_WITHOUT_REPORT_TOOLBAR = new Set([
   "gate",
   "gate-operations",
+  "gate-approvals",
   "gate-control",
   "gate-transport",
   "gate-sample-receive",
@@ -412,7 +414,7 @@ const MI_MODULE_DEFINITIONS = [
   {
     id: "gate",
     label: "بوابة الشركة",
-    pages: ["gate","gate-operations","gate-control","gate-transport","gate-sample-receive","gate-samples-admin"],
+    pages: ["gate","gate-operations","gate-approvals","gate-control","gate-transport","gate-sample-receive","gate-samples-admin"],
     groups: [
       { id:"operations", label:"تشغيل", icon:"⚡", links:[
         {page:"gate",label:"مركز البوابة",href:"../gate/index.html",always:true},
@@ -421,6 +423,7 @@ const MI_MODULE_DEFINITIONS = [
       ]},
       { id:"control", label:"متابعة وإدارة", icon:"◉", links:[
         {page:"gate-control",label:"متابعة حركة البوابة",href:"../gate/control.html",permission:"gate.admin"},
+        {page:"gate-approvals",label:"اعتماد طلبات البوابة",href:"../gate/approvals.html",permission:"gate.admissions.approve"},
         {page:"gate-transport",label:"اعتماد نقل إدريس",href:"../gate/control.html?view=transport",permission:"gate.transport.approve"},
         {page:"gate-samples-admin",label:"إدارة العينات وربط Odoo",href:"../gate/samples-admin.html",permission:"sample.admin"}
       ]}
@@ -880,7 +883,7 @@ function hasPermission(pageCode) {
   const permissions = getUserPermissions();
 
   if (pageCode === "gate") {
-    return ["gate.access","gate.admin","gate.transport.approve","sample.receive","sample.admin"]
+    return ["gate.access","gate.admissions.approve","gate.admin","gate.transport.approve","sample.receive","sample.admin"]
       .some((permission) => permissions.includes(permission));
   }
 

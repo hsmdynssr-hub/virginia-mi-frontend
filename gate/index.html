@@ -10,22 +10,29 @@
 </head>
 <body>
 <script src="../js/api.js"></script>
-<script src="../js/layout.js?v=20261017-approved-01"></script>
+<script src="../js/layout.js?v=gate-online-20261204"></script>
 <script>
   const gateCards = [
+    {
+      permission: "gate.admissions.approve",
+      href: "./approvals.html",
+      pill: "اعتماد",
+      title: "متابعة واعتماد الطلبات",
+      text: "اختيار مستند الشحنة المحدد ومراجعة المورد والموقع ثم اتخاذ القرار."
+    },
     {
       permission: "gate.access",
       href: "./operations.html",
       pill: "تشغيل",
       title: "تشغيل البوابة",
-      text: "تسجيل التوريدات والشحن والزيارات والصيانة والعينات ومتابعة الموجودين داخل الشركة."
+      text: "إرسال طلب دخول للمتابعة، ثم تسجيل الوصول بعد الاعتماد وخروج السيارة."
     },
     {
       permission: "gate.admin",
       href: "./control.html",
       pill: "متابعة",
       title: "متابعة حركة البوابة",
-      text: "سجل الحركة الكامل، السيارات الموجودة حاليًا، والربط اليدوي للحركات مع Odoo."
+      text: "سجل الحركات السابقة والحالية والسيارات داخل الموقع. اعتماد الشحنات وربطها يتم من شاشة المتابعة الجديدة."
     },
     {
       permission: "sample.receive",
